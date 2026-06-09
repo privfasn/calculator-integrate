@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Definite Integration Calculator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --accent-color: #3498db;
+            --bg-color: #f8f9fa;
+            --panel-bg: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--primary-color);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        header {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 1rem 2rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 400;
+        }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Left Control Panel */
+        .control-panel {
+            width: 350px;
+            background-color: var(--panel-bg);
+            padding: 2rem;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            overflow-y: auto;
+            border-right: 1px solid #e0e0e0;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        label {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #7f8c8d;
+            text-transform: uppercase;
+        }
+
+        input {
+            padding: 0.75rem;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 1rem;
+            transition: border-color 0.2s;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: var(--accent-color);
+        }
+
+        .limits-group {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .limits-group .input-group {
+            flex: 1;
+        }
+
+        /* Results Display */
+        .result-box {
+            margin-top: 1rem;
+            padding: 1rem;
+            background-color: #e8f4f8;
+            border-left: 4px solid var(--accent-color);
+            border-radius: 4px;
+        }
+
+        .result-box h3 {
+            margin: 0 0 0.5rem 0;
+            font-size: 0.9rem;
+            color: var(--accent-color);
+        }
+
+        .result-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        .error-message {
+            color: #e74c3c;
+            font-size: 0.85rem;
+            margin-top: 0.25rem;
+            display: none;
+        }
+
+        /* Right Graph Panel */
+        .graph-panel {
+            flex: 1;
+            padding: 2rem;
+            position: relative;
+            background: #fff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        @media (max-width: 768px) {
+            .main-container {
+                flex-direction: column;
+            }
+            .control-panel {
+                width: auto;
+                height: auto;
+                border-right: none;
+                border-bottom: 1px solid #e0e0e0;
+            }
+            .graph-panel {
+                height: 400px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Definite Integration Visualizer</h1>
+    </header>
+
+    <div class="main-container">
+        <div class="control-panel">
+            <div class="input-group">
+                <label for="function-input">Function f(x)</label>
+                <input type="text" id="function-input" value="x^2 - 2x + 1" placeholder="e.g., sin(x), x^2, exp(x)">
+                <div id="error-txt" class="error-message">Invalid expression</div>
+            </div>
+
+            <div class="limits-group">
+                <div class="input-group">
+                    <label for="limit-a">Lower Limit (a)</label>
+                    <input type="number" id="limit-a" value="0" step="any">
+                </div>
+                <div class="input-group">
+                    <label for="limit-b">Upper Limit (b)</label>
+                    <input type="number" id="limit-b" value="3" step="any">
+                </div>
+            </div>
+
+            <div class="result-box">
+                <h3>Calculated Integral Value</h3>
+                <div id="result" class="result-value">0.0000</div>
+            </div>
+            
+            <div style="font-size: 0.8rem; color: #95a5a6; line-height: 1.4;">
+                <strong>Supported syntax:</strong><br>
+                Powers: <code>x^2</code><br>
+                Trig: <code>sin(x)</code>, <code>cos(x)</code>, <code>tan(x)</code><br>
+                Other: <code>sqrt(x)</code>, <code>log(x)</code>, <code>exp(x)</code>, <code>pi</code>, <code>e</code>
+            </div>
+        </div>
+
+        <div class="graph-panel">
+            <canvas id="graphCanvas"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const functionInput = document.getElementById('function-input');
+        const limitAInput = document.getElementById('limit-a');
+        const limitBInput = document.getElementById('limit-b');
+        const resultDiv = document.getElementById('result');
+        const errorTxt = document.getElementById('error-txt');
+        const ctx = document.getElementById('graphCanvas').getContext('2d');
+
+        let myChart = null;
+
+        // Numerical Integration using Simpson's Rule
+        function simpsonsRule(f, a, b, n = 1000) {
+            if (n % 2 !== 0) n++; // n must be even
+            const h = (b - a) / n;
+            let sum = f(a) + f(b);
+
+            for (let i = 1; i < n; i++) {
+                const x = a + i * h;
+                sum += i % 2 === 0 ? 2 * f(x) : 4 * f(x);
+            }
+            return (h / 3) * sum;
+        }
+
+        // Main Calculation and UI Render Function
+        function updateCalculator() {
+            const exprString = functionInput.value;
+            const a = parseFloat(limitAInput.value);
+            const b = parseFloat(limitBInput.value);
+
+            if (isNaN(a) || isNaN(b)) return;
+
+            try {
+                // Compile the math expression using math.js
+                const compiledExpr = math.compile(exprString);
+                
+                // Wrapper function to safely evaluate 'x'
+                const f = (xVal) => {
+                    return compiledExpr.evaluate({ x: xVal });
+                };
+
+                // Test evaluation to ensure validity
+                f(a);
+                errorTxt.style.display = 'none';
+
+                // 1. Calculate the Integral
+                const integralVal = simpsonsRule(f, a, b);
+                resultDiv.innerText = isNaN(integralVal) ? "Undefined" : integralVal.toFixed(4);
+
+                // 2. Generate data points for graphing
+                // Determine responsive window boundaries based on limits 'a' and 'b'
+                const padding = Math.max(Math.abs(b - a) * 0.5, 2);
+                const xMin = Math.min(a, b) - padding;
+                const xMax = Math.max(a, b) + padding;
+                
+                const pointsCount = 300;
+                const step = (xMax - xMin) / pointsCount;
+                
+                const backgroundData = []; // Full function curve
+                const integralData = [];   // Shaded integration zone
+
+                for (let i = 0; i <= pointsCount; i++) {
+                    const currX = xMin + i * step;
+                    try {
+                        const currY = f(currX);
+                        if (typeof currY === 'number' && !isNaN(currY) && isFinite(currY)) {
+                            backgroundData.push({ x: currX, y: currY });
+                            
+                            // Check if current X falls inside [a, b] bounding box for shading
+                            if (currX >= Math.min(a, b) && currX <= Math.max(a, b)) {
+                                integralData.push({ x: currX, y: currY });
+                            }
+                        }
+                    } catch (e) {
+                        // Skip plotting point if mathematically invalid at this domain step
+                    }
+                }
+
+                // Sorting bounds nicely for visual representation
+                integralData.sort((m, n) => m.x - n.x);
+
+                // 3. Render Chart
+                renderChart(backgroundData, integralData, a, b);
+
+            } catch (error) {
+                errorTxt.style.display = 'block';
+                resultDiv.innerText = "Error";
+            }
+        }
+
+        function renderChart(lineData, fillData, a, b) {
+            if (myChart) {
+                myChart.destroy();
+            }
+
+            myChart = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [
+                        {
+                            label: 'f(x)',
+                            data: lineData,
+                            showLine: true,
+                            borderColor: '#2c3e50',
+                            borderWidth: 2.5,
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0.1
+                        },
+                        {
+                            label: `Integrated Area (from ${a} to ${b})`,
+                            data: fillData,
+                            showLine: true,
+                            borderColor: 'transparent',
+                            pointRadius: 0,
+                            backgroundColor: 'rgba(52, 152, 219, 0.35)',
+                            fill: 'origin' // Fills to the x-axis y=0 line
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            labels: {
+                                filter: function(item) {
+                                    return item.text !== 'f(x)'; // Simplifies visual legend
+                                }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `(${context.parsed.x.toFixed(2)}, ${context.parsed.y.toFixed(2)})`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            position: 'bottom',
+                            grid: {
+                                color: '#e0e0e0'
+                            },
+                            title: {
+                                display: true,
+                                text: 'x'
+                            }
+                        },
+                        y: {
+                            type: 'linear',
+                            grid: {
+                                color: '#e0e0e0'
+                            },
+                            title: {
+                                display: true,
+                                text: 'y'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Event Listeners for real-time computational changes
+        functionInput.addEventListener('input', updateCalculator);
+        limitAInput.addEventListener('input', updateCalculator);
+        limitBInput.addEventListener('input', updateCalculator);
+
+        // Initial launch render
+        updateCalculator();
+    </script>
+</body>
+</html>
